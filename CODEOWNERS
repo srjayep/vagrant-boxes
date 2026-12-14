@@ -1,6 +1,10 @@
 # The last matching pattern has the most precedence.
-*                         @gvenzl
+*                         @scoter-oracle
+/ContainerTools/          @AmedeeBulle
+/OCNE/                    @scoter-oracle
 /OracleDatabase/          @gvenzl
 /OracleLinux/             @scoter-oracle
 /OracleDG/                @rcitton
 /OracleRAC/               @rcitton
+/OracleFPP/               @rcitton
+/OracleGDD/               @rcitton

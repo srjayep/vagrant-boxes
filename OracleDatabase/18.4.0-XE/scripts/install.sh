@@ -11,7 +11,37 @@
 # DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS HEADER.
 #
 
+# Abort on any error
+set -e
+
 echo 'INSTALLER: Started up'
+
+# if the database installer exists, set parameter to keep it
+# otherwise, download it
+db_installer='oracle-database-xe-18c-1.0-1.x86_64.rpm'
+
+if [[ -f /vagrant/"${db_installer}" ]]; then
+  KEEP_DB_INSTALLER='true'
+else
+  echo 'INSTALLER: Downloading Oracle Database software'
+  curl -Ls -o /vagrant/"${db_installer}" \
+       https://download.oracle.com/otn-pub/otn_software/db-express/"${db_installer}"
+fi
+
+# verify that database installer is valid
+echo 'INSTALLER: Verifying database installer file'
+
+sha256sum --check /vagrant/db_installer.sha256 || {
+  cat << EOF
+
+INSTALLER: The database installer file is invalid.
+           Destroy this VM (vagrant destroy) and delete the
+           ${db_installer}
+           file before running vagrant up again.
+
+EOF
+  exit 1
+}
 
 # get up to date
 yum upgrade -y
@@ -37,15 +67,19 @@ yum install -y oracle-database-preinstall-18c openssl
 echo 'INSTALLER: Oracle preinstall and openssl complete'
 
 # set environment variables
-echo "export ORACLE_BASE=/opt/oracle" >> /home/oracle/.bashrc && \
-echo "export ORACLE_HOME=/opt/oracle/product/18c/dbhomeXE" >> /home/oracle/.bashrc && \
-echo "export ORACLE_SID=XE" >> /home/oracle/.bashrc && \
+echo "export ORACLE_BASE=/opt/oracle" >> /home/oracle/.bashrc
+echo "export ORACLE_HOME=/opt/oracle/product/18c/dbhomeXE" >> /home/oracle/.bashrc
+echo "export ORACLE_SID=XE" >> /home/oracle/.bashrc
 echo "export PATH=\$PATH:\$ORACLE_HOME/bin" >> /home/oracle/.bashrc
 
 echo 'INSTALLER: Environment variables set'
 
 # Install Oracle
-yum -y localinstall /vagrant/oracle-database-xe-18c-*.x86_64.rpm
+yum -y localinstall /vagrant/"${db_installer}"
+
+if [[ "${KEEP_DB_INSTALLER,,}" == 'false' ]]; then
+  rm -f /vagrant/"${db_installer}"
+fi
 
 echo 'INSTALLER: Oracle software installed'
 
@@ -53,25 +87,28 @@ echo 'INSTALLER: Oracle software installed'
 export ORACLE_PWD=${ORACLE_PWD:-"`openssl rand -base64 8`1"}
 
 # Create database
-mv /etc/sysconfig/oracle-xe-18c.conf /etc/sysconfig/oracle-xe-18c.conf.original && \
-cp /vagrant/ora-response/oracle-xe-18c.conf.tmpl /etc/sysconfig/oracle-xe-18c.conf && \
-chmod g+w /etc/sysconfig/oracle-xe-18c.conf && \
-sed -i -e "s|###ORACLE_CHARACTERSET###|$ORACLE_CHARACTERSET|g" /etc/sysconfig/oracle-xe-18c.conf && \
+mv /etc/sysconfig/oracle-xe-18c.conf /etc/sysconfig/oracle-xe-18c.conf.original
+cp /vagrant/ora-response/oracle-xe-18c.conf.tmpl /etc/sysconfig/oracle-xe-18c.conf
+chmod g+w /etc/sysconfig/oracle-xe-18c.conf
+
+sed -i -e "s|###LISTENER_PORT###|$LISTENER_PORT|g" /etc/sysconfig/oracle-xe-18c.conf
+sed -i -e "s|###EM_EXPRESS_PORT###|$EM_EXPRESS_PORT|g" /etc/sysconfig/oracle-xe-18c.conf
+sed -i -e "s|###ORACLE_CHARACTERSET###|$ORACLE_CHARACTERSET|g" /etc/sysconfig/oracle-xe-18c.conf
 sed -i -e "s|###ORACLE_PWD###|$ORACLE_PWD|g" /etc/sysconfig/oracle-xe-18c.conf
 su -l -c '/etc/init.d/oracle-xe-18c configure'
 
 chmod o+r /opt/oracle/product/18c/dbhomeXE/network/admin/tnsnames.ora
 
 # add tnsnames.ora entry for PDB
-echo 'XEPDB1 =
+echo "XEPDB1 =
   (DESCRIPTION =
-    (ADDRESS = (PROTOCOL = TCP)(HOST = localhost)(PORT = 1521))
+    (ADDRESS = (PROTOCOL = TCP)(HOST = localhost)(PORT = $LISTENER_PORT))
     (CONNECT_DATA =
       (SERVER = DEDICATED)
       (SERVICE_NAME = XEPDB1)
     )
   )
-' >> /opt/oracle/product/18c/dbhomeXE/network/admin/tnsnames.ora
+" >> /opt/oracle/product/18c/dbhomeXE/network/admin/tnsnames.ora
 
 echo 'INSTALLER: Database created'
 
@@ -89,8 +126,8 @@ sudo systemctl enable oracle-xe-18c
 sudo systemctl start oracle-xe-18c
 echo "INSTALLER: Created and enabled oracle-xe-18c systemd's service"
 
-sudo cp /vagrant/scripts/setPassword.sh /home/oracle/ && \
-sudo chown oracle:oinstall /home/oracle/setPassword.sh && \
+sudo cp /vagrant/scripts/setPassword.sh /home/oracle/
+sudo chown oracle:oinstall /home/oracle/setPassword.sh
 sudo chmod u+x /home/oracle/setPassword.sh
 
 echo "INSTALLER: setPassword.sh file setup";

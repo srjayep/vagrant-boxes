@@ -1,0 +1,11 @@
+.git/
+.vagrant/
+.DS_Store
+CVS
+.vagrant
+.zip
+*.swp
+
+# Installer-checksum verification stamps written by the Vagrantfile cache
+*.verified
+
